@@ -2,7 +2,7 @@
 
 ![Instagram Activity Cleaner: unlike everything, delete comments, unsend messages and delete a chat](assets/banner.jpg)
 
-A Tampermonkey userscript to clean up your Instagram activity from the browser:
+A browser extension (Chrome, Brave, Edge) and Tampermonkey userscript to clean up your Instagram activity from the browser:
 
 - **Unlike everything** (posts and reels)
 - **Delete all your comments**
@@ -34,7 +34,7 @@ One script, one menu. Everything runs in your own Instagram session, on the offi
 
 ## Script
 
-`instagram-activity-cleaner.user.js` handles everything. The menu only shows up on the pages below.
+`instagram-activity-cleaner.user.js` handles everything, and the extension runs the same code. The menu only shows up on the pages below.
 
 | Tab | What it does | Page |
 |---|---|---|
@@ -57,6 +57,21 @@ The script starts from the newest message and moves up to the very beginning of 
 
 ## Installation
 
+Pick **one** of the two. If both are installed, only one menu is shown.
+
+### Browser extension (Chrome, Brave, Edge)
+
+1. On this page, click **Code** → **Download ZIP**, then unzip the file.
+2. Open `chrome://extensions` and turn on **Developer mode**.
+3. Click **Load unpacked** and select the `extension` folder.
+4. Reload Instagram. The toolbar icon opens your likes, comments and messages.
+
+Keep the folder: the browser needs it. To update, replace it with the new one and click the reload icon in `chrome://extensions`.
+
+The extension only runs on `www.instagram.com` and asks for no other permission.
+
+### Tampermonkey userscript
+
 1. Install the [Tampermonkey](https://www.tampermonkey.net/) extension (Chrome, Brave, Edge, Firefox…).
 2. Open `instagram-activity-cleaner.user.js` in this repo and click **Raw**: Tampermonkey will offer to install it.
    Or: Tampermonkey → **Create a new script** → paste the code → **Save**.
@@ -77,6 +92,10 @@ The script starts from the newest message and moves up to the very beginning of 
 - **Delete chat asks for confirmation** before doing anything.
 - **Instagram rate-limits actions.** Going too fast can get your account temporarily blocked for a few hours. If that happens, stop the script and increase the pause (e.g. 30 to 60 seconds between batches, or 3 to 5 seconds between messages).
 - For large amounts, run several short sessions instead of one very long one.
+
+## Development
+
+`instagram-activity-cleaner.user.js` is the only file to edit for the cleaning code. Then run `node build-extension.js` to update the extension.
 
 ## Troubleshooting
 

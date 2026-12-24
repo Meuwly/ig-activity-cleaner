@@ -1,0 +1,20 @@
+{
+  "description": {
+    "message": "Retire tes J'aime, supprime tes commentaires, annule l'envoi de tes messages et supprime des discussions de ton côté."
+  },
+  "intro": {
+    "message": "Que veux-tu nettoyer ?"
+  },
+  "likes": {
+    "message": "Mes J'aime"
+  },
+  "comments": {
+    "message": "Mes commentaires"
+  },
+  "messages": {
+    "message": "Mes messages"
+  },
+  "messagesHint": {
+    "message": "Ouvre ensuite une discussion pour voir le menu."
+  }
+}
