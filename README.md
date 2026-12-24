@@ -61,12 +61,14 @@ Pick **one** of the two. If both are installed, only one menu is shown.
 
 ### Browser extension (Chrome, Brave, Edge)
 
-1. On this page, click **Code** → **Download ZIP**, then unzip the file.
-2. Open `chrome://extensions` and turn on **Developer mode**.
-3. Click **Load unpacked** and select the `extension` folder.
+1. **[Download ig-activity-cleaner.zip](https://github.com/Meuwly/ig-activity-cleaner/raw/HEAD/ig-activity-cleaner.zip)**
+2. Open `chrome://extensions` (`brave://extensions` on Brave, `edge://extensions` on Edge) and turn on **Developer mode**.
+3. Drag the zip file onto that page.
 4. Reload Instagram. The toolbar icon opens your likes, comments and messages.
 
-Keep the folder: the browser needs it. To update, replace it with the new one and click the reload icon in `chrome://extensions`.
+**If dragging doesn't work:** unzip the file into a folder you will keep, click **Load unpacked** and select that folder (the one that contains `manifest.json`).
+
+To update, remove the extension and install the new zip.
 
 The extension only runs on `www.instagram.com` and asks for no other permission.
 
@@ -95,7 +97,7 @@ The extension only runs on `www.instagram.com` and asks for no other permission.
 
 ## Development
 
-`instagram-activity-cleaner.user.js` is the only file to edit for the cleaning code. Then run `node build-extension.js` to update the extension.
+`instagram-activity-cleaner.user.js` is the only file to edit for the cleaning code. Then run `node build-extension.js` (Node 22.2 or later) to update the extension and its zip file.
 
 ## Troubleshooting
 
