@@ -1,0 +1,20 @@
+{
+  "description": {
+    "message": "Unlike posts and reels, delete your comments, unsend your messages and delete chats on your side."
+  },
+  "intro": {
+    "message": "What do you want to clean?"
+  },
+  "likes": {
+    "message": "My likes"
+  },
+  "comments": {
+    "message": "My comments"
+  },
+  "messages": {
+    "message": "My messages"
+  },
+  "messagesHint": {
+    "message": "Then open a chat to see the menu."
+  }
+}

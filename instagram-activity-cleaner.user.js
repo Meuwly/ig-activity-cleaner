@@ -2,7 +2,7 @@
 // @name         Instagram Activity Cleaner
 // @name:fr      Instagram Activity Cleaner
 // @namespace    ig-cleaner
-// @version      5.2
+// @version      5.3
 // @description  Unlike all posts & reels, delete all your comments, unsend your DMs and delete chats on your side.
 // @description:fr Retire tes J'aime, supprime tes commentaires, annule l'envoi de tes messages privés et supprime des discussions de ton côté.
 // @author       Timothée Meuwly
@@ -13,6 +13,10 @@
 
 (function () {
   'use strict';
+
+  // Script et extension installés en même temps : un seul des deux travaille
+  if (document.documentElement.hasAttribute('data-ig-cleaner')) return;
+  document.documentElement.setAttribute('data-ig-cleaner', '');
 
   // =====================================================================
   // SÉCURITÉ : le script ne clique JAMAIS sur un élément qui contient
