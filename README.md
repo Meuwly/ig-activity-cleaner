@@ -1,5 +1,7 @@
 # ig-activity-cleaner
 
+![Instagram Activity Cleaner menu: unlike posts, delete comments, unsend messages and delete a chat](assets/preview.png)
+
 A Tampermonkey userscript to clean up your Instagram activity from the browser:
 
 - **Unlike everything** (posts and reels)
