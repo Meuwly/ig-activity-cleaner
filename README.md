@@ -15,7 +15,7 @@ One script, one menu. Everything runs in your own Instagram session, on the offi
 
 - Automatic selection and deletion, in batches of 20
 - Automatically confirms Instagram's dialog
-- Random pause between batches, adjustable right from the panel
+- Random pause between batches (or between messages for Unsend), adjustable right from the panel
 - Pause setting saved across page reloads
 - Auto-reloads the page to keep going until the last item
 - Start / Stop button and live counter
@@ -41,7 +41,11 @@ One script, one menu. Everything runs in your own Instagram session, on the offi
 
 ### How Unsend stays safe
 
-For each message, the script hovers it, opens its **More** menu and looks for **Unsend**. If the menu has no Unsend (it's the other person's message), it closes the menu with Escape and moves on. The only buttons it may ever click are **More**, **Unsend** and the **Unsend** confirmation.
+The script starts from the newest message and moves up to the very beginning of the chat. It only targets **your** messages, one at a time: it opens the **More** menu, clicks **Unsend**, confirms, then waits until the message is really gone.
+
+- It only clicks a confirmation button that is red. If it doesn't recognize a button, it stops.
+- After 3 messages in a row that Instagram refuses to delete, it stops.
+- While it runs, the page is locked to avoid accidental clicks. Click **Stop** or press **Esc** to stop.
 
 ## Installation
 
@@ -56,14 +60,14 @@ For each message, the script hovers it, opens its **More** menu and looks for **
 1. Log in to Instagram on desktop.
 2. Open one of the pages above (for DMs: open the chat you want to clean).
 3. A menu appears in the bottom-right corner. Use the tabs to pick what to do.
-4. Set the pause if you want (in seconds), then click **Start**.
+4. Set the pause if you want (in seconds), then click **Start**. For Unsend, the default is 0.5 seconds between messages.
 5. Keep the tab open. Click **Stop** at any time.
 
 ## Tips
 
 - **Deletions are permanent.** Removed likes, comments and unsent messages can't be restored.
 - **Delete chat asks for confirmation** before doing anything.
-- **Instagram rate-limits actions.** Going too fast can get your account temporarily blocked for a few hours. If that happens, stop the script and increase the pause (e.g. 30 to 60 seconds).
+- **Instagram rate-limits actions.** Going too fast can get your account temporarily blocked for a few hours. If that happens, stop the script and increase the pause (e.g. 30 to 60 seconds between batches, or 3 to 5 seconds between messages).
 - For large amounts, run several short sessions instead of one very long one.
 
 ## Troubleshooting
@@ -79,6 +83,10 @@ Instagram changes its site often. The scripts find buttons by their text, but an
 ## Disclaimer
 
 This project is not affiliated with Instagram or Meta. It automates clicks on your own account, which may go against Instagram's Terms of Use. Use at your own risk.
+
+## Credits
+
+Unsend mode is based on [Instagram-DM-Unsender](https://github.com/Maxhem2/Instagram-DM-Unsender) by Maxhem2 (MIT).
 
 ## License
 
