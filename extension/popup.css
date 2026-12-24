@@ -39,9 +39,25 @@ button:hover {
   background: #3a3a43;
 }
 
-button:focus-visible {
+button:focus-visible,
+.donate:focus-visible {
   outline: 2px solid #f06aa6;
   outline-offset: 2px;
+}
+
+.donate {
+  margin-top: 6px;
+  padding: 10px 14px;
+  border: 1px solid #f5a3c7;
+  border-radius: 10px;
+  color: #f5a3c7;
+  font-weight: 600;
+  text-align: center;
+  text-decoration: none;
+}
+
+.donate:hover {
+  background: #2a2a31;
 }
 
 .hint {

@@ -16,5 +16,8 @@
   },
   "messagesHint": {
     "message": "Then open a chat to see the menu."
+  },
+  "donate": {
+    "message": "☕ Donate"
   }
 }

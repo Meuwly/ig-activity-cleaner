@@ -107,6 +107,10 @@ Items get checked but nothing is deleted? Or the panel doesn't show up?
 
 Instagram changes its site often. The scripts find buttons by their text, but an Instagram update can still break them.
 
+## Support
+
+If this project helps you, you can [donate on Ko-fi](https://ko-fi.com/meuwly). Thank you!
+
 ## Disclaimer
 
 This project is not affiliated with Instagram or Meta. It automates clicks on your own account, which may go against Instagram's Terms of Use. Use at your own risk.

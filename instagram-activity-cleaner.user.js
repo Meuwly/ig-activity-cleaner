@@ -2,7 +2,7 @@
 // @name         Instagram Activity Cleaner
 // @name:fr      Instagram Activity Cleaner
 // @namespace    ig-cleaner
-// @version      5.3
+// @version      5.4
 // @description  Unlike all posts & reels, delete all your comments, unsend your DMs and delete chats on your side.
 // @description:fr Retire tes J'aime, supprime tes commentaires, annule l'envoi de tes messages privés et supprime des discussions de ton côté.
 // @author       Timothée Meuwly
@@ -104,6 +104,7 @@
     pauseBetweenBatches: [8000, 15000], // pause aléatoire (ms) entre deux lots
   };
   const DEFAULT_PAUSE = { key: 'pause', range: CONFIG.pauseBetweenBatches, min: 1 };
+  const DONATE_URL = 'https://ko-fi.com/meuwly';
   const LANG_KEY = 'igcleaner_lang';
   const DM_MODE_KEY = 'igcleaner_dm_mode';
 
@@ -140,6 +141,7 @@
       minimize: 'Réduire',
       expand: 'Agrandir',
       language: 'Langue',
+      donate: '☕ Faire un don',
       credit: 'Développé avec ❤ par Timothée Meuwly',
     },
     en: {
@@ -173,6 +175,7 @@
       minimize: 'Minimize',
       expand: 'Expand',
       language: 'Language',
+      donate: '☕ Donate',
       credit: 'Made with ❤ by Timothée Meuwly',
     },
   };
@@ -2839,6 +2842,8 @@
     .lang button.on { background: linear-gradient(90deg, #d62976, #962fbf); color: #fff; }
     .foot { font-size: 11px; color: #71717a; text-align: center; line-height: 1.5; }
     .credit { color: #a8a8b3; }
+    .donate { display: inline-block; margin-top: 4px; padding: 2px 4px; color: #f5a3c7; font-weight: 600; text-decoration: none; }
+    .donate:hover { text-decoration: underline; }
     .heart { color: #ef4466; }
   `;
 
@@ -2939,6 +2944,7 @@
           <div class="foot">
             <div data-i18n="keepOpen"></div>
             <div class="credit" id="credit"></div>
+            <a class="donate" href="${DONATE_URL}" target="_blank" rel="noopener noreferrer" data-i18n="donate"></a>
           </div>
         </div>
       </div>`;
