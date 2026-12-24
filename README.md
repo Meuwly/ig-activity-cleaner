@@ -1,5 +1,7 @@
 # ig-activity-cleaner
 
+![Instagram Activity Cleaner: unlike everything, delete comments, unsend messages and delete a chat](assets/banner.jpg)
+
 A Tampermonkey userscript to clean up your Instagram activity from the browser:
 
 - **Unlike everything** (posts and reels)
@@ -10,6 +12,10 @@ A Tampermonkey userscript to clean up your Instagram activity from the browser:
 One script, one menu. Everything runs in your own Instagram session, on the official "Your activity" page. No server, no hidden API, and your password is never requested.
 
 ---
+
+## Preview
+
+![Instagram Activity Cleaner menus: likes, comments, unsend and delete chat](assets/preview.png)
 
 ## Features
 
