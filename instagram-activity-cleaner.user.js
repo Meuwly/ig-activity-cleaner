@@ -2,7 +2,7 @@
 // @name         Instagram Activity Cleaner
 // @name:fr      Instagram Activity Cleaner
 // @namespace    ig-cleaner
-// @version      5.0
+// @version      5.1
 // @description  Unlike all posts & reels, delete all your comments, unsend your DMs and delete chats on your side.
 // @description:fr Retire tes J'aime, supprime tes commentaires, annule l'envoi de tes messages privés et supprime des discussions de ton côté.
 // @author       Timothée Meuwly
@@ -34,7 +34,6 @@
       key: 'igcleaner',
       icon: '♥',
       actionLabels: ["Je n'aime plus", 'Unlike'],
-      reloadWhenEmpty: true,
       texts: {
         fr: { title: "Retirer les J'aime", count: "J'aime retirés", done: 'retirés', tab: "♥ J'aime",
           hint: "Retire tous tes J'aime sur les posts et les réels." },
@@ -48,7 +47,6 @@
       key: 'igcleaner_comments',
       icon: '💬',
       actionLabels: ['Supprimer', 'Delete'],
-      reloadWhenEmpty: true,
       texts: {
         fr: { title: 'Supprimer les commentaires', count: 'commentaires supprimés', done: 'supprimés', tab: '💬 Commentaires',
           hint: 'Supprime tous les commentaires que tu as écrits.' },
@@ -60,7 +58,6 @@
       group: 'dm',
       key: 'igcleaner_unsend',
       icon: '↩',
-      reloadWhenEmpty: false,
       // Pause entre deux messages. Plus rapide = Instagram bloque plus vite.
       pause: { key: 'pause_message', range: [500, 500], min: 0.5 },
       texts: {
@@ -76,7 +73,6 @@
       group: 'dm',
       key: 'igcleaner_deletechat',
       icon: '🗑',
-      reloadWhenEmpty: false,
       danger: true,
       texts: {
         fr: { title: 'Supprimer la discussion', count: 'discussion supprimée', done: 'supprimée', tab: '🗑 Discussion',
@@ -124,6 +120,8 @@
       safetyStop: 'Arrêt de sécurité : bouton interdit détecté. Rien n\'a été cliqué.',
       unsafeStop: 'Arrêt de sécurité : bouton non reconnu. Regarde la console (F12).',
       blocked: 'Instagram ne supprime plus les messages. Réessaie plus tard.',
+      blockedWait: 'Instagram freine. Reprise automatique dans {min} min…',
+      tabHidden: 'En pause : reviens sur cet onglet pour continuer',
       blocker: 'Nettoyage en cours · Échap pour arrêter',
       confirmDeleteChat: 'Supprimer toute cette discussion de ton côté ?\n\nL\'autre personne gardera tous les messages. Ça ne peut pas être annulé.',
       pauseSet: 'Pause réglée : {a} à {b} s',
@@ -153,6 +151,8 @@
       safetyStop: 'Safety stop: forbidden button detected. Nothing was clicked.',
       unsafeStop: 'Safety stop: unknown button. Check the console (F12).',
       blocked: 'Instagram stopped deleting messages. Try again later.',
+      blockedWait: 'Instagram is slowing us down. Resuming in {min} min…',
+      tabHidden: 'Paused: come back to this tab to continue',
       blocker: 'Cleaning in progress · Esc to stop',
       confirmDeleteChat: 'Delete this whole chat on your side?\n\nThe other person will keep all messages. This cannot be undone.',
       pauseSet: 'Pause set: {a} to {b} s',
@@ -420,7 +420,7 @@
   // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
   // SOFTWARE.
   // =====================================================================
-  function createDmUnsender({ getPanelHost, getBlockerText, getPause, onDeleted, onSearchOlder, onEscape }) {
+  function createDmUnsender({ getPanelHost, getBlockerText, getPause, onDeleted, onSearchOlder, onTabHidden, onTabVisible, onEscape }) {
     const STYLE_ID = "igc-dm-style";
     const BLOCKER_ID = "igc-dm-blocker";
     const UNSEND_LABELS = LABELS.unsend.map(norm);
@@ -437,12 +437,13 @@
     const BOTTOM_TIMEOUT_MS = 20000;
     const LOAD_OLDER_TIMEOUT_MS = 5000;
     const LOAD_OLDER_MAX_TRIES = 3;
+    const FIRST_ROWS_TIMEOUT_MS = 20000;
 
     const MORE_BUTTON_DISCOVERY_TIMEOUT_MS = 1600;
     const MENU_OPEN_VERIFY_TIMEOUT_MS = 900;
     const UNSEND_BUTTON_DISCOVERY_TIMEOUT_MS = 1800;
     const CONFIRM_BUTTON_DISCOVERY_TIMEOUT_MS = 2200;
-    const DELETION_TIMEOUT_MS = 5000;
+    const DELETION_TIMEOUT_MS = 10000;
 
     const MAX_ATTEMPTS_WITHOUT_MENU = 2;
     const MAX_CONSECUTIVE_FAILURES = 3;
@@ -2289,7 +2290,12 @@
 
       const confirmButton = await waitForFinalConfirmButton(runId);
       if (!isRunActive(runId)) return "stopped";
-      if (!confirmButton) return refuseClick("No safe confirmation button found, stopping", confirmButton);
+      if (!confirmButton) {
+        log("No safe confirmation button found, nothing clicked");
+        pressEscape();
+        await wait(SCROLL_SETTLE_MS);
+        return "failed";
+      }
 
       if (hasForbiddenLabel(confirmButton) || !hasDestructiveVisualStyle(confirmButton)) {
         return refuseClick("Unsafe confirmation button, stopping", confirmButton);
@@ -2391,22 +2397,39 @@
 
     // At the very top: give Instagram time to load older messages.
     async function waitForOlderMessages(scroller, runId) {
+      const countRows = () => document.querySelectorAll(GROUP_ROW_SELECTOR).length;
       const height = scroller.scrollHeight;
+      const rowCount = countRows();
+      const loaded = () => scroller.scrollHeight !== height || countRows() !== rowCount;
 
       for (let attempt = 0; attempt < LOAD_OLDER_MAX_TRIES; attempt++) {
-        const loaded = await waitUntil(() => scroller.scrollHeight !== height, runId, LOAD_OLDER_TIMEOUT_MS);
-        if (loaded) return true;
+        if (await waitUntil(loaded, runId, LOAD_OLDER_TIMEOUT_MS)) return true;
         if (!isRunActive(runId)) return false;
 
         scrollScrollerBy(scroller, SCROLL_CHUNK_MIN_PX);
         await wait(SCROLL_SETTLE_MS);
         scrollScrollerBy(scroller, -SCROLL_CHUNK_MIN_PX * 2);
+
+        // Après beaucoup de suppressions, la liste peut être trop courte pour défiler :
+        // on signale quand même le défilement à Instagram.
+        for (const target of new Set([scroller, resolveMessagesList()])) {
+          target.dispatchEvent(new WheelEvent("wheel", { deltaY: -SCROLL_CHUNK_MIN_PX, bubbles: true, cancelable: true }));
+          target.dispatchEvent(new Event("scroll"));
+        }
       }
 
       return false;
     }
 
-    // Returns "finished", "blocked", "unsafe" or "stopped".
+    // Onglet caché : le navigateur ralentit tout, les menus ne s'ouvrent plus à temps.
+    async function waitForVisibleTab(runId) {
+      if (!document.hidden) return;
+      onTabHidden();
+      await waitUntil(() => !document.hidden, runId, Infinity);
+      onTabVisible();
+    }
+
+    // Returns "finished" (start of the chat reached), "incomplete", "blocked", "unsafe" or "stopped".
     async function unsendConversation(runId) {
       const threadPath = location.pathname;
       const skippedRows = new WeakSet();
@@ -2414,13 +2437,20 @@
       let consecutiveFailures = 0;
       let stepsWithoutProgress = 0;
       let lastHeight = 0;
+      let skippedCount = 0;
+      let reachedStart = false;
 
       const isSkipped = (row) =>
         skippedRows.has(row) || attemptsWithoutMenu.get(getRowContentKey(row)) >= MAX_ATTEMPTS_WITHOUT_MENU;
 
+      await waitForVisibleTab(runId);
+      await waitUntil(() => getRowsInDomOrder(resolveMessagesList()).length > 0, runId, FIRST_ROWS_TIMEOUT_MS);
       await scrollToNewestMessage(runId);
 
       while (isRunActive(runId) && location.pathname === threadPath) {
+        await waitForVisibleTab(runId);
+        if (!isRunActive(runId)) break;
+
         const list = resolveMessagesList();
         const scroller = resolveScrollContainer(list);
         const row = getRowsInDomOrder(list)
@@ -2446,8 +2476,11 @@
             continue;
           }
 
+          if (document.hidden) continue; // onglet caché entre-temps : on réessaiera ce message
+
           log(`Message skipped (${result})`, describeRow(row));
           skippedRows.add(row);
+          skippedCount += 1;
 
           if (result === "no-menu") {
             const key = getRowContentKey(row);
@@ -2455,7 +2488,8 @@
           } else {
             consecutiveFailures += 1;
 
-            if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) return "blocked";
+            const dialogStuck = getVisibleDialogLikeElements().length > 0;
+            if (dialogStuck || consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) return "blocked";
           }
 
           continue;
@@ -2471,11 +2505,16 @@
         }
 
         if (await scrollChunkUp(scroller)) continue;
-        if (isChatStartProfileCardVisible(list, scroller)) break;
+        if (isChatStartProfileCardVisible(list, scroller)) {
+          reachedStart = true;
+          break;
+        }
         if (!(await waitForOlderMessages(scroller, runId))) break;
       }
 
-      return isRunActive(runId) && location.pathname === threadPath ? "finished" : "stopped";
+      return isRunActive(runId) && location.pathname === threadPath
+        ? (reachedStart && !skippedCount ? "finished" : "incomplete")
+        : "stopped";
     }
 
     function stop() {
@@ -2501,17 +2540,22 @@
     return { run, stop };
   }
 
+  let deletedInRun = 0;
+
   const dmUnsender = createDmUnsender({
     getPanelHost: () => ui.root.host,
     getBlockerText: () => t('blocker'),
     getPause: () => rand(CONFIG.pauseBetweenBatches),
     onDeleted: () => {
       total++;
+      deletedInRun++;
       setStatus('running', 'run');
     },
     onSearchOlder: () => {
       if (lastStatus.key !== 'loadingOlder') setStatus('loadingOlder', 'run');
     },
+    onTabHidden: () => setStatus('tabHidden', 'wait'),
+    onTabVisible: () => { if (running) setStatus('running', 'run'); },
     onEscape: () => stopRunning('stopped', 'idle'),
   });
 
@@ -2558,6 +2602,47 @@
   const MAX_EMPTY_RELOADS = 2; // rechargements sans rien trouver avant de conclure que c'est fini
   let lastLoopId = 0;
 
+  // Instagram freine : on attend de plus en plus longtemps avant de reprendre
+  const BLOCKED_WAITS_MIN = [2, 5, 10];
+  const BLOCKED_RESET_AFTER = 10; // messages retirés avant de repartir sur l'attente la plus courte
+
+  function reloadAndResume(attempts) {
+    setStatus('reloading', 'wait');
+    store.set(sessionStorage, storageKey('autostart'), String(attempts));
+    store.set(sessionStorage, storageKey('path'), location.pathname);
+    location.reload();
+  }
+
+  async function unsendLoop(isActive, attempts) {
+    deletedInRun = 0;
+    const result = await dmUnsender.run();
+    if (!isActive()) return;
+    log('Unsend pass ended:', result, '- deleted:', deletedInRun, '- attempts:', attempts);
+
+    if (result === 'unsafe') {
+      stopRunning('unsafeStop', 'err');
+    } else if (result === 'blocked') {
+      const tries = deletedInRun >= BLOCKED_RESET_AFTER ? 0 : attempts;
+      if (tries >= BLOCKED_WAITS_MIN.length) {
+        stopRunning('blocked', 'err');
+        return;
+      }
+      for (let left = BLOCKED_WAITS_MIN[tries]; left > 0; left--) {
+        setStatus('blockedWait', 'wait', { min: left });
+        await sleep(60000);
+        if (!isActive()) return;
+      }
+      reloadAndResume(tries + 1);
+    } else if (result === 'incomplete') {
+      // Début de la discussion pas atteint, ou messages sautés : on recharge pour vérifier
+      const tries = deletedInRun ? 0 : attempts;
+      if (tries >= MAX_EMPTY_RELOADS) stopRunning('finished', 'idle');
+      else reloadAndResume(tries + 1);
+    } else {
+      stopRunning(result === 'finished' ? 'finished' : 'stopped', 'idle');
+    }
+  }
+
   async function loop() {
     const loopId = ++lastLoopId;
     const loopMode = mode;
@@ -2576,12 +2661,7 @@
       }
 
       if (mode === 'unsend') {
-        const result = await dmUnsender.run();
-        if (!isActive()) return;
-        if (result === 'finished') stopRunning('finished', 'idle');
-        else if (result === 'blocked') stopRunning('blocked', 'err');
-        else if (result === 'unsafe') stopRunning('unsafeStop', 'err');
-        else stopRunning('stopped', 'idle');
+        await unsendLoop(isActive, emptyReloads);
         return;
       }
 
@@ -2606,9 +2686,7 @@
               return;
             }
             // On recharge la page pour voir s'il en reste
-            setStatus('reloading', 'wait');
-            store.set(sessionStorage, storageKey('autostart'), String(emptyReloads + 1));
-            location.reload();
+            reloadAndResume(emptyReloads + 1);
             return;
           }
           setStatus('searching', 'run');
@@ -2947,8 +3025,23 @@
     }
   }, 1000);
 
-  if (mode && M().reloadWhenEmpty && store.get(sessionStorage, storageKey('autostart'))) {
-    setStatus('resuming', 'wait');
-    setTimeout(() => { if (!running && mode) toggle(); }, 4000);
+  // Reprise après un rechargement, uniquement sur la même page (jamais dans une autre discussion)
+  if (mode && store.get(sessionStorage, storageKey('autostart'))) {
+    const resumeKeys = [storageKey('autostart'), storageKey('path')];
+    const resumePath = store.get(sessionStorage, resumeKeys[1]);
+    const resumeMode = mode;
+    const canResume = () => location.pathname === resumePath && mode === resumeMode;
+    const forget = () => resumeKeys.forEach((k) => store.del(sessionStorage, k));
+
+    if (canResume()) {
+      setStatus('resuming', 'wait');
+      setTimeout(() => {
+        if (running) return;
+        if (canResume()) toggle();
+        else forget();
+      }, 4000);
+    } else {
+      forget();
+    }
   }
 })();
