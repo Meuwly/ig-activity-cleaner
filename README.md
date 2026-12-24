@@ -44,7 +44,9 @@ One script, one menu. Everything runs in your own Instagram session, on the offi
 The script starts from the newest message and moves up to the very beginning of the chat. It only targets **your** messages, one at a time: it opens the **More** menu, clicks **Unsend**, confirms, then waits until the message is really gone.
 
 - It only clicks a confirmation button that is red. If it doesn't recognize a button, it stops.
-- After 3 messages in a row that Instagram refuses to delete, it stops.
+- After 3 messages in a row that Instagram refuses to delete, it waits (2, 5, then 10 minutes), reloads the page and resumes by itself. If it is still refused, it stops.
+- If it can't reach the start of the chat, it reloads the page and checks again before saying it's done.
+- It pauses when the tab is hidden, and continues when you come back.
 - While it runs, the page is locked to avoid accidental clicks. Click **Stop** or press **Esc** to stop.
 
 ## Installation
