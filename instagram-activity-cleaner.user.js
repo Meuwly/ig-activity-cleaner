@@ -2,7 +2,7 @@
 // @name         Instagram Activity Cleaner
 // @name:fr      Instagram Activity Cleaner
 // @namespace    ig-cleaner
-// @version      5.1
+// @version      5.2
 // @description  Unlike all posts & reels, delete all your comments, unsend your DMs and delete chats on your side.
 // @description:fr Retire tes J'aime, supprime tes commentaires, annule l'envoi de tes messages privés et supprime des discussions de ton côté.
 // @author       Timothée Meuwly
@@ -120,6 +120,8 @@
       safetyStop: 'Arrêt de sécurité : bouton interdit détecté. Rien n\'a été cliqué.',
       unsafeStop: 'Arrêt de sécurité : bouton non reconnu. Regarde la console (F12).',
       blocked: 'Instagram ne supprime plus les messages. Réessaie plus tard.',
+      someLeft: 'Terminé, mais Instagram ne propose pas de retirer certains messages.',
+      startNotReached: "Bloqué : les anciens messages ne se chargent pas. Regarde la console (F12).",
       blockedWait: 'Instagram freine. Reprise automatique dans {min} min…',
       tabHidden: 'En pause : reviens sur cet onglet pour continuer',
       blocker: 'Nettoyage en cours · Échap pour arrêter',
@@ -151,6 +153,8 @@
       safetyStop: 'Safety stop: forbidden button detected. Nothing was clicked.',
       unsafeStop: 'Safety stop: unknown button. Check the console (F12).',
       blocked: 'Instagram stopped deleting messages. Try again later.',
+      someLeft: 'Done, but Instagram offers no Unsend on some messages.',
+      startNotReached: 'Stuck: older messages are not loading. Check the console (F12).',
       blockedWait: 'Instagram is slowing us down. Resuming in {min} min…',
       tabHidden: 'Paused: come back to this tab to continue',
       blocker: 'Cleaning in progress · Esc to stop',
@@ -807,7 +811,23 @@
       return best || document.querySelector('[data-pagelet="IGDMessagesList"]') || document.body;
     }
 
+    // Le bloc qui défile vraiment : le plus proche parent défilant des messages.
+    function findScrollingAncestor(el) {
+      let fallback = null;
+
+      for (let cur = el?.parentElement; cur && cur !== document.body; cur = cur.parentElement) {
+        if (!/(auto|scroll|overlay)/.test(getComputedStyle(cur).overflowY)) continue;
+        if (cur.scrollHeight > cur.clientHeight + 1) return cur;
+        fallback = fallback || cur; // trop peu de messages pour défiler
+      }
+
+      return fallback;
+    }
+
     function resolveScrollContainer(list) {
+      const fromMessages = findScrollingAncestor(list.querySelector(GROUP_ROW_SELECTOR));
+      if (fromMessages) return fromMessages;
+
       const root = document.scrollingElement || document.documentElement;
       const candidates = [];
       let cur = list;
@@ -1155,6 +1175,15 @@
       return false;
     }
 
+    // Une ligne parfois aussi étroite que son texte : on compare alors à toute la discussion.
+    function getAlignmentRect(row) {
+      const rowRect = rectOf(row);
+      const scroller = findScrollingAncestor(row);
+      const scrollerRect = scroller && rectOf(scroller);
+
+      return scrollerRect && rowRect.width < scrollerRect.width * 0.6 ? scrollerRect : rowRect;
+    }
+
     function isCenteredSystemLike(row, payload) {
       if (!row || !payload?.length) return false;
       if (row.matches(GROUP_ROW_SELECTOR) && hasIncomingAvatar(row)) return false;
@@ -1162,7 +1191,7 @@
       const union = buildUnionRect(payload);
       if (!union) return false;
 
-      const rowRect = rectOf(row);
+      const rowRect = getAlignmentRect(row);
       const rowCenterX = rowRect.left + rowRect.width / 2;
       const payloadCenterX = (union.left + union.right) / 2;
       const offset = Math.abs(payloadCenterX - rowCenterX);
@@ -1306,26 +1335,22 @@
       return { left, top, right, bottom };
     }
 
+    // En cas de doute : "mine". Sans danger, car seul le menu de MES messages contient « Annuler l'envoi ».
     function classifyRow(row, payload) {
       if (isSystemRow(row, payload)) return "other";
-      if (hasIncomingAvatar(row)) return "other";
-
       if (hasOutgoingSpacerSignature(row) && hasEmojiOnlyPayload(row, payload)) return "mine";
 
       const union = buildUnionRect(payload);
-
       if (!union) return null;
 
-      const rowRect = rectOf(row);
-      const rowCenterX = rowRect.left + rowRect.width / 2;
-      const payloadCenterX = (union.left + union.right) / 2;
-      const leftGap = Math.max(0, union.left - rowRect.left);
-      const rightGap = Math.max(0, rowRect.right - union.right);
+      const area = getAlignmentRect(row);
+      const leftGap = Math.max(0, union.left - area.left);
+      const rightGap = Math.max(0, area.right - union.right);
 
       if (rightGap + 24 < leftGap) return "mine";
       if (leftGap + 24 < rightGap) return "other";
 
-      return payloadCenterX > rowCenterX ? "mine" : "other";
+      return hasIncomingAvatar(row) ? "other" : "mine";
     }
 
     function getRowType(row) {
@@ -2233,7 +2258,8 @@
 
     function getRowContentKey(row) {
       const payload = getPayloadLeaves(row);
-      return `${payload.length}::${payload.map(textOf).join("|")}`;
+      const media = [...row.querySelectorAll("img, video")].map((el) => el.currentSrc || el.src);
+      return [payload.length, ...payload.map(textOf), ...media].join("|");
     }
 
     async function closeOpenMenu(button) {
@@ -2429,7 +2455,7 @@
       onTabVisible();
     }
 
-    // Returns "finished" (start of the chat reached), "incomplete", "blocked", "unsafe" or "stopped".
+    // Returns "finished" (start of the chat reached), "skipped" (reached, some messages left), "incomplete", "blocked", "unsafe" or "stopped".
     async function unsendConversation(runId) {
       const threadPath = location.pathname;
       const skippedRows = new WeakSet();
@@ -2439,6 +2465,25 @@
       let lastHeight = 0;
       let skippedCount = 0;
       let reachedStart = false;
+
+      const endOfPass = () => {
+        const list = resolveMessagesList();
+        const scroller = resolveScrollContainer(list);
+        const rows = getRowsInDomOrder(list);
+        log("End of pass", JSON.stringify({
+          reachedStart,
+          skippedCount,
+          rows: rows.length,
+          mine: rows.filter((row) => getRowType(row) === "mine").length,
+          list: describeElement(list),
+          scroller: describeElement(scroller),
+          scrollTop: getScrollerScrollTop(scroller),
+          scrollHeight: scroller.scrollHeight,
+        }));
+
+        if (!reachedStart) return "incomplete";
+        return skippedCount ? "skipped" : "finished";
+      };
 
       const isSkipped = (row) =>
         skippedRows.has(row) || attemptsWithoutMenu.get(getRowContentKey(row)) >= MAX_ATTEMPTS_WITHOUT_MENU;
@@ -2513,7 +2558,7 @@
       }
 
       return isRunActive(runId) && location.pathname === threadPath
-        ? (reachedStart && !skippedCount ? "finished" : "incomplete")
+        ? endOfPass()
         : "stopped";
     }
 
@@ -2633,10 +2678,10 @@
         if (!isActive()) return;
       }
       reloadAndResume(tries + 1);
-    } else if (result === 'incomplete') {
+    } else if (result === 'incomplete' || result === 'skipped') {
       // Début de la discussion pas atteint, ou messages sautés : on recharge pour vérifier
       const tries = deletedInRun ? 0 : attempts;
-      if (tries >= MAX_EMPTY_RELOADS) stopRunning('finished', 'idle');
+      if (tries >= MAX_EMPTY_RELOADS) stopRunning(result === 'skipped' ? 'someLeft' : 'startNotReached', 'err');
       else reloadAndResume(tries + 1);
     } else {
       stopRunning(result === 'finished' ? 'finished' : 'stopped', 'idle');
