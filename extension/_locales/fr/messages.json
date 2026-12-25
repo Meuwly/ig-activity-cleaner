@@ -1,6 +1,6 @@
 {
   "description": {
-    "message": "Retire tes J'aime, supprime tes commentaires, annule l'envoi de tes messages et supprime des discussions de ton côté."
+    "message": "Retire tes J'aime, supprime tes commentaires et stories archivées, annule l'envoi de tes messages, supprime des discussions."
   },
   "intro": {
     "message": "Que veux-tu nettoyer ?"
@@ -10,6 +10,9 @@
   },
   "comments": {
     "message": "Mes commentaires"
+  },
+  "stories": {
+    "message": "Mes stories archivées"
   },
   "messages": {
     "message": "Mes messages"
