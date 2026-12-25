@@ -19,6 +19,7 @@
 
   // ---------- Modes ----------
   // group "activity" : pages « Votre activité » (un onglet = une page)
+  // viewerPath       : autre adresse où le mode reste affiché
   // group "dm"       : une discussion privée ouverte (onglets sur la même page)
   const MODES = {
     likes: {
@@ -45,6 +46,23 @@
           hint: 'Supprime tous les commentaires que tu as écrits.' },
         en: { title: 'Delete comments', count: 'comments deleted', done: 'deleted', tab: '💬 Comments',
           hint: 'Deletes every comment you wrote.' },
+      },
+    },
+    stories: {
+      group: 'activity',
+      path: '/archive/stories',
+      viewerPath: '/stories/archive/',
+      key: 'igcleaner_stories',
+      icon: '🕒',
+      danger: true,
+      pause: { key: 'pause_story', range: [3000, 6000], min: 1 },
+      texts: {
+        fr: { title: 'Supprimer les stories archivées', count: 'stories supprimées', done: 'supprimées', tab: '🕒 Stories',
+          pauseLabel: 'Pause entre deux stories',
+          hint: 'Supprime toutes les stories de tes archives, une par une. Elles disparaissent aussi de tes stories à la une.' },
+        en: { title: 'Delete archived stories', count: 'stories deleted', done: 'deleted', tab: '🕒 Stories',
+          pauseLabel: 'Pause between stories',
+          hint: 'Deletes every story in your archive, one by one. They also disappear from your highlights.' },
       },
     },
     unsend: {
@@ -120,6 +138,9 @@
       tabHidden: 'En pause : reviens sur cet onglet pour continuer',
       blocker: 'Nettoyage en cours · Échap pour arrêter',
       confirmDeleteChat: 'Supprimer toute cette discussion de ton côté ?\n\nL\'autre personne gardera tous les messages. Ça ne peut pas être annulé.',
+      storyFailed: 'Impossible de supprimer la story. Regarde la console (F12).',
+      storyBlocked: 'Instagram ne supprime plus les stories. Réessaie plus tard.',
+      confirmStories: 'Supprimer TOUTES les stories de tes archives ?\n\nElles disparaîtront aussi de tes stories à la une. Celles encore en ligne seront supprimées aussi.',
       pauseSet: 'Pause réglée : {a} à {b} s',
       pauseLabel: 'Pause entre deux lots',
       to: 'à',
@@ -154,6 +175,9 @@
       tabHidden: 'Paused: come back to this tab to continue',
       blocker: 'Cleaning in progress · Esc to stop',
       confirmDeleteChat: 'Delete this whole chat on your side?\n\nThe other person will keep all messages. This cannot be undone.',
+      storyFailed: 'Could not delete the story. Check the console (F12).',
+      storyBlocked: 'Instagram stopped deleting stories. Try again later.',
+      confirmStories: 'Delete ALL the stories in your archive?\n\nThey will also disappear from your highlights. Stories that are still live will be deleted too.',
       pauseSet: 'Pause set: {a} to {b} s',
       pauseLabel: 'Pause between batches',
       to: 'to',
@@ -185,7 +209,8 @@
       const saved = store.get(localStorage, DM_MODE_KEY);
       return MODES[saved] && MODES[saved].group === 'dm' ? saved : 'unsend';
     }
-    return Object.keys(MODES).find((m) => MODES[m].path && location.pathname.startsWith(MODES[m].path)) || null;
+    return Object.keys(MODES).find((m) => [MODES[m].path, MODES[m].viewerPath]
+      .some((path) => path && location.pathname.startsWith(path))) || null;
   }
 
   let mode = detectMode();
@@ -2638,6 +2663,165 @@
   }
 
   // =====================================================================
+  // MODE « Stories archivées »
+  // Clics autorisés : une story de la grille, « Pause », le menu « … »,
+  // « Supprimer » et sa confirmation. RIEN d'autre.
+  //
+  // Après chaque suppression, Instagram quitte la story tout seul (parfois
+  // vers le profil) : on revient toujours sur la page des archives.
+  // =====================================================================
+  const STORIES_HOME = MODES.stories.path + '/';
+  const STORY_PENDING_KEY = MODES.stories.key + '_pending';
+  const STORY_PENDING_MAX_AGE = 60000;
+
+  const inStoryViewer = () => location.pathname.startsWith(MODES.stories.viewerPath);
+  const onStoriesHome = () => location.pathname.startsWith(MODES.stories.path);
+
+  function openStoriesHome(attempts) {
+    store.set(sessionStorage, MODES.stories.key + '_autostart', String(attempts));
+    store.set(sessionStorage, MODES.stories.key + '_path', STORIES_HOME);
+    location.href = STORIES_HOME;
+  }
+
+  function countDeletedStory() {
+    const key = MODES.stories.key + '_total';
+    const count = (Number(store.get(sessionStorage, key)) || 0) + 1;
+    store.set(sessionStorage, key, String(count));
+    if (mode === 'stories') {
+      total = count;
+      setStatus(lastStatus.key, lastStatus.state, lastStatus.params);
+    }
+  }
+
+  function findStoryTile() {
+    const tiles = document.querySelectorAll(
+      `[data-polaris-grid-row] [role="button"], a[href*="${MODES.stories.viewerPath}"]`
+    );
+    return [...tiles].find(isVisible) || null;
+  }
+
+  // Grande icône affichée par Instagram quand les archives sont vides
+  const hasEmptyArchiveIcon = () => !document.querySelector('[data-polaris-grid-row]')
+    && [...document.querySelectorAll('svg[height="48"]')].some((icon) => isVisible(icon) && !icon.closest('nav'));
+
+  // Boutons en haut de la story : […, Pause, Menu]
+  function storyControls() {
+    for (const header of document.querySelectorAll('header')) {
+      const buttons = [...header.querySelectorAll('button, [role="button"]')]
+        .filter((b) => isVisible(b) && b.querySelector('svg'));
+      if (buttons.length >= 2) return { pause: buttons[buttons.length - 2], menu: buttons[buttons.length - 1] };
+    }
+    return null;
+  }
+
+  // Renvoie : 'deleted', 'empty' (plus rien), 'refused' (Instagram n'a pas
+  // supprimé), 'notReady' (élément introuvable) ou 'stopped'
+  async function deleteStoryOnce(isActive) {
+    const found = await waitFor(() => findStoryTile() || hasEmptyArchiveIcon(), 20000);
+    if (!isActive()) return 'stopped';
+    if (found === true) {
+      // On laisse le temps à la grille de s'afficher avant de conclure
+      await sleep(3000);
+      return hasEmptyArchiveIcon() ? 'empty' : 'notReady';
+    }
+    if (!found) {
+      log('No archived story found on this page.');
+      return 'notReady';
+    }
+    realClick(found);
+
+    const controls = await waitFor(() => inStoryViewer() && storyControls());
+    if (!isActive()) return 'stopped';
+    if (!controls) {
+      log('Story viewer did not open.');
+      return 'notReady';
+    }
+
+    // En pause, la story ne se ferme pas toute seule : si on la quitte,
+    // c'est qu'elle a bien été supprimée.
+    // L'icône passe de « Pause » à « Lecture » : on compare, peu importe la langue.
+    const playingLabel = allTextOf(controls.pause);
+    realClick(controls.pause);
+    const paused = await waitFor(() => {
+      const current = storyControls();
+      return current && allTextOf(current.pause) !== playingLabel ? current : null;
+    }, 3000);
+    if (!isActive()) return 'stopped';
+    if (!paused) {
+      log('Story could not be paused.');
+      return 'notReady';
+    }
+    realClick(paused.menu);
+
+    const findDelete = () => {
+      const dialog = lastDialog();
+      return dialog && findByText(LABELS.deleteConfirm, dialog);
+    };
+    const del = await waitFor(findDelete, 6000);
+    if (!isActive()) return 'stopped';
+    if (!del || !inStoryViewer()) {
+      log('"Delete" not found in the story menu. Labels:', LABELS.deleteConfirm);
+      return 'notReady';
+    }
+    realClick(del);
+
+    const confirm = await waitFor(() => (del.isConnected ? null : findDelete()), 6000);
+    if (!isActive()) return 'stopped';
+    if (!confirm || !inStoryViewer()) {
+      log('Story delete confirmation not found.');
+      return 'notReady';
+    }
+    store.set(sessionStorage, STORY_PENDING_KEY, String(Date.now()));
+    realClick(confirm);
+
+    const deleted = await waitFor(() => !inStoryViewer(), 20000);
+    store.del(sessionStorage, STORY_PENDING_KEY);
+    if (deleted) return 'deleted';
+    log('Instagram did not delete the story.');
+    return 'refused';
+  }
+
+  async function storiesLoop(isActive, attempts) {
+    if (!onStoriesHome()) {
+      openStoriesHome(attempts);
+      return;
+    }
+    const result = await deleteStoryOnce(isActive);
+    if (result === 'deleted') countDeletedStory();
+    if (!isActive()) return;
+
+    if (result === 'deleted') {
+      setStatus('running', 'wait');
+      await sleep(rand(CONFIG.pauseBetweenBatches));
+      if (isActive()) openStoriesHome(0);
+    } else if (result === 'refused') {
+      if (attempts >= BLOCKED_WAITS_MIN.length) stopRunning('storyBlocked', 'err');
+      else if (await waitBlocked(attempts, isActive)) openStoriesHome(attempts + 1);
+    } else if (attempts < MAX_EMPTY_RELOADS) {
+      // Rien trouvé : on recharge pour vérifier
+      openStoriesHome(attempts + 1);
+    } else {
+      stopRunning(result === 'empty' ? 'finished' : 'storyFailed', result === 'empty' ? 'idle' : 'err');
+    }
+  }
+
+  // Page rechargée par Instagram juste après une suppression : on compte et on continue
+  function resumePendingStory() {
+    const startedAt = Number(store.get(sessionStorage, STORY_PENDING_KEY));
+    if (!startedAt) return;
+    store.del(sessionStorage, STORY_PENDING_KEY);
+    if (Date.now() - startedAt > STORY_PENDING_MAX_AGE) return;
+    if (/^\/(accounts|challenge|auth_platform)\//.test(location.pathname)) return; // connexion ou vérification demandée
+
+    if (inStoryViewer()) {
+      openStoriesHome(1);
+    } else {
+      countDeletedStory();
+      openStoriesHome(0);
+    }
+  }
+
+  // =====================================================================
   // Boucle principale
   // =====================================================================
   const MAX_EMPTY_RELOADS = 2; // rechargements sans rien trouver avant de conclure que c'est fini
@@ -2654,6 +2838,16 @@
     location.reload();
   }
 
+  // Renvoie false si l'utilisateur a arrêté pendant l'attente
+  async function waitBlocked(tries, isActive) {
+    for (let left = BLOCKED_WAITS_MIN[tries]; left > 0; left--) {
+      setStatus('blockedWait', 'wait', { min: left });
+      await sleep(60000);
+      if (!isActive()) return false;
+    }
+    return true;
+  }
+
   async function unsendLoop(isActive, attempts) {
     deletedInRun = 0;
     const result = await dmUnsender.run();
@@ -2668,12 +2862,7 @@
         stopRunning('blocked', 'err');
         return;
       }
-      for (let left = BLOCKED_WAITS_MIN[tries]; left > 0; left--) {
-        setStatus('blockedWait', 'wait', { min: left });
-        await sleep(60000);
-        if (!isActive()) return;
-      }
-      reloadAndResume(tries + 1);
+      if (await waitBlocked(tries, isActive)) reloadAndResume(tries + 1);
     } else if (result === 'incomplete' || result === 'skipped') {
       // Début de la discussion pas atteint, ou messages sautés : on recharge pour vérifier
       const tries = deletedInRun ? 0 : attempts;
@@ -2703,6 +2892,11 @@
 
       if (mode === 'unsend') {
         await unsendLoop(isActive, emptyReloads);
+        return;
+      }
+
+      if (mode === 'stories') {
+        await storiesLoop(isActive, emptyReloads);
         return;
       }
 
@@ -2904,6 +3098,7 @@
           <div class="tabs">
             <button data-mode="likes"></button>
             <button data-mode="comments"></button>
+            <button data-mode="stories" class="danger"></button>
             <button data-mode="unsend"></button>
             <button data-mode="deleteChat" class="danger"></button>
           </div>
@@ -3041,6 +3236,7 @@
     running = false;
     dmUnsender.stop();
     if (mode) store.del(sessionStorage, storageKey('autostart'));
+    store.del(sessionStorage, STORY_PENDING_KEY);
     setRunningUI();
     setStatus(statusKey, state);
   }
@@ -3051,6 +3247,11 @@
       return;
     }
     if (mode === 'deleteChat' && !window.confirm(t('confirmDeleteChat'))) return;
+    if (mode === 'stories' && !window.confirm(t('confirmStories'))) return;
+    start();
+  }
+
+  function start() {
     running = true;
     setRunningUI();
     setStatus('running', 'run');
@@ -3063,25 +3264,33 @@
   // Instagram change de page sans recharger : on surveille l'adresse
   let lastPath = location.pathname;
   setInterval(() => {
+    // Le nettoyage des stories change de page lui-même : on ne l'arrête pas
+    if (running && mode === 'stories') {
+      if (detectMode() === 'stories') lastPath = location.pathname;
+      return;
+    }
     if (location.pathname !== lastPath) {
       lastPath = location.pathname;
       refreshMode();
     }
   }, 1000);
 
+  resumePendingStory();
+
   // Reprise après un rechargement, uniquement sur la même page (jamais dans une autre discussion)
   if (mode && store.get(sessionStorage, storageKey('autostart'))) {
     const resumeKeys = [storageKey('autostart'), storageKey('path')];
     const resumePath = store.get(sessionStorage, resumeKeys[1]);
     const resumeMode = mode;
-    const canResume = () => location.pathname === resumePath && mode === resumeMode;
+    const trimSlash = (path) => (path || '').replace(/\/+$/, '');
+    const canResume = () => trimSlash(location.pathname) === trimSlash(resumePath) && mode === resumeMode;
     const forget = () => resumeKeys.forEach((k) => store.del(sessionStorage, k));
 
     if (canResume()) {
       setStatus('resuming', 'wait');
       setTimeout(() => {
         if (running) return;
-        if (canResume()) toggle();
+        if (canResume()) start();
         else forget();
       }, 4000);
     } else {

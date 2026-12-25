@@ -6,6 +6,7 @@ A browser extension (Chrome, Brave, Edge) and Tampermonkey userscript to clean u
 
 - **Unlike everything** (posts and reels)
 - **Delete all your comments**
+- **Delete all your archived stories**
 - **Unsend your direct messages** in a conversation
 - **Delete a chat on your side**
 
@@ -19,7 +20,7 @@ One script, one menu. Everything runs in your own Instagram session, on the offi
 
 ## Features
 
-- Automatic selection and deletion, in batches of 20
+- Automatic selection and deletion, in batches of 20 (likes and comments)
 - Automatically confirms Instagram's dialog
 - Random pause between batches (or between messages for Unsend), adjustable right from the panel
 - Pause setting saved across page reloads
@@ -40,10 +41,21 @@ One script, one menu. Everything runs in your own Instagram session, on the offi
 |---|---|---|
 | ♥ Likes | Removes all your likes | `instagram.com/your_activity/interactions/likes` |
 | 💬 Comments | Deletes all your comments | `instagram.com/your_activity/interactions/comments` |
+| 🕒 Stories | Deletes all the stories in your archive | `instagram.com/archive/stories` |
 | ↩ Unsend | Unsends **your** messages in the open chat, for both sides | Any chat: `instagram.com/direct/t/…` |
 | 🗑 Delete chat | Deletes the whole chat **on your side only** | Any chat: `instagram.com/direct/t/…` |
 
 > **About the other person's messages:** Instagram does not let anyone delete someone else's messages on their side. "Delete chat" only removes the conversation from *your* inbox. The other person keeps everything.
+
+### How archived stories are deleted
+
+The script opens the first story of your archive, pauses it, opens its menu, clicks **Delete** and confirms. It then comes back to the archive and starts again until it is empty.
+
+- **Deleted stories also disappear from your highlights**, and stories that are still live are deleted too. The script asks for confirmation before starting.
+- A story is only counted once Instagram has really deleted it. If Instagram refuses, the script waits (2, 5, then 10 minutes) and stops if it is still refused.
+- Instagram may keep deleted stories in **Recently deleted** for up to 30 days, then erases them by itself.
+
+> **About "Recently deleted":** the script does not empty this folder, because no page for it was found on Instagram's website. To empty it right away, use the mobile app.
 
 ### How Unsend stays safe
 
@@ -64,7 +76,7 @@ Pick **one** of the two. If both are installed, only one menu is shown.
 1. **[Download ig-activity-cleaner.zip](https://github.com/Meuwly/ig-activity-cleaner/raw/HEAD/ig-activity-cleaner.zip)**
 2. Open `chrome://extensions` (`brave://extensions` on Brave, `edge://extensions` on Edge) and turn on **Developer mode**.
 3. Drag the zip file onto that page.
-4. Reload Instagram. The toolbar icon opens your likes, comments and messages.
+4. Reload Instagram. The toolbar icon opens your likes, comments, archived stories and messages.
 
 **If dragging doesn't work:** unzip the file into a folder you will keep, click **Load unpacked** and select that folder (the one that contains `manifest.json`).
 
@@ -91,7 +103,7 @@ The extension only runs on `www.instagram.com` and asks for no other permission.
 ## Tips
 
 - **Deletions are permanent.** Removed likes, comments and unsent messages can't be restored.
-- **Delete chat asks for confirmation** before doing anything.
+- **Stories and Delete chat ask for confirmation** before doing anything.
 - **Instagram rate-limits actions.** Going too fast can get your account temporarily blocked for a few hours. If that happens, stop the script and increase the pause (e.g. 30 to 60 seconds between batches, or 3 to 5 seconds between messages).
 - For large amounts, run several short sessions instead of one very long one.
 

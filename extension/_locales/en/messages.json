@@ -1,6 +1,6 @@
 {
   "description": {
-    "message": "Unlike posts and reels, delete your comments, unsend your messages and delete chats on your side."
+    "message": "Unlike posts and reels, delete your comments and archived stories, unsend your messages and delete chats on your side."
   },
   "intro": {
     "message": "What do you want to clean?"
@@ -10,6 +10,9 @@
   },
   "comments": {
     "message": "My comments"
+  },
+  "stories": {
+    "message": "My archived stories"
   },
   "messages": {
     "message": "My messages"
